@@ -18,8 +18,18 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import llm
 
+if os.environ.get("WANDB_API_KEY"):
+    try:
+        import weave
+        _op = weave.op
+    except ImportError:
+        def _op(fn): return fn
+else:
+    def _op(fn): return fn
+
 # ── Judge 1: Rubric (deterministic) ─────────────────────────────────────────
 
+@_op
 def rubric_judge(agent_result: dict, expected: dict) -> dict:
     """
     Deterministic checks against the expected outcomes from scenarios.yaml.
@@ -102,6 +112,7 @@ Policy rules to check:
 - Damaged items should result in escalation or replacement offer.
 """
 
+@_op
 def ai_judge(agent_result: dict, expected: dict) -> dict:
     """Use Claude-as-judge to score tone, policy adherence, and accuracy."""
     prompt = f"""Customer message: {agent_result['user_message']}

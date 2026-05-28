@@ -16,6 +16,15 @@ import llm
 from agent.knowledge_base import retrieve
 from agent.procedures import lookup_order, issue_refund, escalate_to_human
 
+if os.environ.get("WANDB_API_KEY"):
+    try:
+        import weave
+        _op = weave.op
+    except ImportError:
+        def _op(fn): return fn
+else:
+    def _op(fn): return fn
+
 SYSTEM_PROMPT = """You are a helpful customer service agent for an e-commerce store.
 
 You have access to the following procedures — call them by including the exact tag in your response:
@@ -48,6 +57,7 @@ def _extract_kb_citations(response: str) -> list[str]:
     return re.findall(r'\[KB:\s*(\w+)\]', response)
 
 
+@_op
 def run_turn(user_message: str) -> dict:
     """
     Run one conversation turn through the agent.

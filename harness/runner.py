@@ -15,6 +15,15 @@ import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+if os.environ.get("WANDB_API_KEY"):
+    try:
+        import weave
+        _op = weave.op
+    except ImportError:
+        def _op(fn): return fn
+else:
+    def _op(fn): return fn
+
 from agent.agent import run_turn
 from harness.judges import rubric_judge, ai_judge, human_review_flag
 
@@ -28,6 +37,7 @@ def load_scenarios() -> list[dict]:
     return data["scenarios"]
 
 
+@_op
 def run_suite(run_id: str | None = None, verbose: bool = True) -> dict:
     """Run the full scenario suite and return structured results."""
     if run_id is None:

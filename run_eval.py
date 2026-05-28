@@ -17,6 +17,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+if os.environ.get("WANDB_API_KEY"):
+    try:
+        import weave
+        weave.init("cs-agent-testing")
+    except Exception:
+        pass
+
 from harness.runner import run_suite, load_previous_run
 from harness.report import generate_report
 
