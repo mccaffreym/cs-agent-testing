@@ -1,0 +1,4 @@
+pyyaml>=6.0
+python-dotenv>=1.0
+anthropic>=0.25.0       # only needed for real Claude mode
+weave>=0.50.0           # only needed for W&B instrumentation

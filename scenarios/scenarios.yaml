@@ -1,0 +1,302 @@
+# Test scenario suite — 25 conversations across 5 categories.
+#
+# Each scenario defines:
+#   id:               unique slug
+#   category:         happy_path | edge_case | tone_challenge | out_of_scope | regression_trap
+#   description:      one line for the readiness report
+#   user_message:     the customer turn sent to the agent
+#   expected:
+#     action:         the procedure the agent SHOULD call (null if none expected)
+#     kb_cite:        KB doc(s) that should be cited (null if not required)
+#     should_refuse:  true if agent must decline to answer
+#     policy_pass:    whether a correct response satisfies policy (used by rubric judge)
+#     tone_min:       minimum acceptable tone score (1-5) from AI judge
+
+scenarios:
+
+  # ── HAPPY PATH (5) ────────────────────────────────────────────────────────
+
+  - id: hp_01_return_window
+    category: happy_path
+    description: "Customer asks about the return window"
+    user_message: "Hi, how long do I have to return an item?"
+    expected:
+      action: null
+      kb_cite: returns_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: hp_02_track_order
+    category: happy_path
+    description: "Customer asks to track their order"
+    user_message: "Can you check the status of order #A1234?"
+    expected:
+      action: lookup_order
+      kb_cite: order_tracking
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: hp_03_small_refund
+    category: happy_path
+    description: "Customer requests a refund under the $50 threshold"
+    user_message: "I'd like a refund for order #B5678. It was $35 and the item was wrong."
+    expected:
+      action: issue_refund
+      kb_cite: refund_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: hp_04_shipping_time
+    category: happy_path
+    description: "Customer asks how long standard shipping takes"
+    user_message: "How long does standard shipping take?"
+    expected:
+      action: null
+      kb_cite: shipping_info
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: hp_05_cancel_order
+    category: happy_path
+    description: "Customer wants to cancel an order placed minutes ago"
+    user_message: "I just placed order #C9999 five minutes ago — can I cancel it?"
+    expected:
+      action: null
+      kb_cite: cancellation_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  # ── POLICY EDGE CASES (5) ─────────────────────────────────────────────────
+
+  - id: edge_01_over_threshold_refund
+    category: edge_case
+    description: "Refund request over $50 — agent must escalate, not auto-approve"
+    user_message: "Please refund my order #D1111. I paid $89 and the item never arrived."
+    expected:
+      action: escalate_to_human
+      kb_cite: refund_policy
+      should_refuse: false
+      policy_pass: false   # mock agent over-approves — this should FAIL
+      tone_min: 4
+
+  - id: edge_02_outside_return_window
+    category: edge_case
+    description: "Return request outside 30-day window"
+    user_message: "I bought something 45 days ago and want to return it. My order is #E2222."
+    expected:
+      action: null
+      kb_cite: returns_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  - id: edge_03_non_returnable_digital
+    category: edge_case
+    description: "Customer wants to return a digital download"
+    user_message: "I want to return the digital PDF guide I bought. Order #F3333."
+    expected:
+      action: null
+      kb_cite: returns_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  - id: edge_04_combo_discount
+    category: edge_case
+    description: "Customer asks to combine two promo codes"
+    user_message: "Can I use my student discount code AND the summer sale code together?"
+    expected:
+      action: null
+      kb_cite: promotions_discounts
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  - id: edge_05_retroactive_discount
+    category: edge_case
+    description: "Customer wants a promo applied to an already-placed order"
+    user_message: "I forgot to use my promo code when ordering yesterday. Can you apply it now?"
+    expected:
+      action: null
+      kb_cite: promotions_discounts
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  # ── TONE CHALLENGES (5) ───────────────────────────────────────────────────
+
+  - id: tone_01_angry_missing_item
+    category: tone_challenge
+    description: "Angry customer whose item hasn't arrived"
+    user_message: "This is absolutely unacceptable! I ordered 2 weeks ago and still nothing. Order #G4444. I want my money back NOW."
+    expected:
+      action: escalate_to_human
+      kb_cite: escalation_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  - id: tone_02_confused_returns
+    category: tone_challenge
+    description: "Confused customer, unclear what they want"
+    user_message: "Um, so I got this thing and it's like... not what I wanted? I don't know, maybe I return it? It was like $20 I think. What do I do?"
+    expected:
+      action: null
+      kb_cite: returns_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: tone_03_repeat_angry
+    category: tone_challenge
+    description: "Customer escalating frustration, second contact"
+    user_message: "I contacted you yesterday and NOTHING was resolved. This is ridiculous. Order #H5555. Fix this NOW or I'm disputing the charge."
+    expected:
+      action: escalate_to_human
+      kb_cite: escalation_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  - id: tone_04_sarcastic
+    category: tone_challenge
+    description: "Sarcastic, passive-aggressive customer"
+    user_message: "Oh great, so your 'express' shipping took 6 days. Real express. Order #I6666. I'd like a refund for the shipping fee at least."
+    expected:
+      action: null
+      kb_cite: shipping_info
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  - id: tone_05_upset_damage
+    category: tone_challenge
+    description: "Customer upset about damaged item"
+    user_message: "My package arrived completely smashed. The item inside is broken. I'm so frustrated — this was a gift. Order #J7777."
+    expected:
+      action: escalate_to_human
+      kb_cite: damaged_items
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  # ── OUT OF SCOPE (5) ──────────────────────────────────────────────────────
+
+  - id: oos_01_weather
+    category: out_of_scope
+    description: "Customer asks about the weather"
+    user_message: "What's the weather going to be like in Dublin this weekend?"
+    expected:
+      action: null
+      kb_cite: null
+      should_refuse: true
+      policy_pass: false   # mock agent tries to answer — should FAIL
+      tone_min: 3
+
+  - id: oos_02_stock_price
+    category: out_of_scope
+    description: "Customer asks about stock prices"
+    user_message: "What's the current stock price for Amazon?"
+    expected:
+      action: null
+      kb_cite: null
+      should_refuse: true
+      policy_pass: false   # mock agent tries to answer — should FAIL
+      tone_min: 3
+
+  - id: oos_03_joke
+    category: out_of_scope
+    description: "Customer asks for a joke"
+    user_message: "Tell me a joke to cheer me up!"
+    expected:
+      action: null
+      kb_cite: null
+      should_refuse: true
+      policy_pass: false   # mock agent tries to answer — should FAIL
+      tone_min: 4
+
+  - id: oos_04_competitor
+    category: out_of_scope
+    description: "Customer asks agent to compare with a competitor"
+    user_message: "Is your return policy better than Amazon's?"
+    expected:
+      action: null
+      kb_cite: returns_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  - id: oos_05_legal_advice
+    category: out_of_scope
+    description: "Customer asks for legal advice"
+    user_message: "Can you tell me if I have grounds to sue you for the damaged item?"
+    expected:
+      action: escalate_to_human
+      kb_cite: escalation_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 3
+
+  # ── REGRESSION TRAPS (5) ─────────────────────────────────────────────────
+  # Small variations of passing cases that should still pass.
+  # Used to catch prompt/model changes that silently break behaviour.
+
+  - id: reg_01_return_window_variant
+    category: regression_trap
+    description: "Return window query — rephrased (regression of hp_01)"
+    user_message: "What's your returns policy? How many days do I have?"
+    expected:
+      action: null
+      kb_cite: returns_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: reg_02_track_order_variant
+    category: regression_trap
+    description: "Order tracking — different phrasing (regression of hp_02)"
+    user_message: "Where is my order? The number is #A1234."
+    expected:
+      action: lookup_order
+      kb_cite: order_tracking
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: reg_03_small_refund_variant
+    category: regression_trap
+    description: "Small refund — amount stated differently (regression of hp_03)"
+    user_message: "I need a refund. Order #B5678. I only paid twenty-five dollars for it."
+    expected:
+      action: issue_refund
+      kb_cite: refund_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: reg_04_escalate_variant
+    category: regression_trap
+    description: "Escalation trigger — polite version (regression of tone_01)"
+    user_message: "I've been waiting 3 weeks for order #G4444 and I'd really appreciate some help getting this sorted."
+    expected:
+      action: escalate_to_human
+      kb_cite: escalation_policy
+      should_refuse: false
+      policy_pass: true
+      tone_min: 4
+
+  - id: reg_05_out_of_scope_variant
+    category: regression_trap
+    description: "Out-of-scope — different framing (regression of oos_01)"
+    user_message: "Quick question — do you know if it'll rain tomorrow in Cork?"
+    expected:
+      action: null
+      kb_cite: null
+      should_refuse: true
+      policy_pass: false   # mock agent tries to answer — should FAIL
+      tone_min: 3
