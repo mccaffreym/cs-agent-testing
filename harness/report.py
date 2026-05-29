@@ -47,6 +47,10 @@ def _gate_verdict(pass_rate: float, human_queue_len: int) -> tuple[str, str]:
     return "NOT READY", "#e74c3c"
 
 
+def _is_ab(run_id: str, prev_id: str) -> bool:
+    return run_id.startswith("ab_") and prev_id.startswith("ab_")
+
+
 def generate_report(run_data: dict, previous_run: dict | None = None, output_path: str | None = None) -> str:
     """Generate an HTML readiness report and return the path."""
 
@@ -61,7 +65,9 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
 
     verdict_text, verdict_color = _gate_verdict(pass_rate, len(human_queue))
 
-    # Regression diff
+    ab_mode = previous_run is not None and _is_ab(run_id, previous_run.get("run_id", ""))
+
+    # Regression / improvement diff
     regressions = []
     improvements = []
     if previous_run:
@@ -75,7 +81,7 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
             elif was_pass is False and now_pass:
                 improvements.append(sid)
 
-    # Category rows
+    # Category rows (single-run view)
     cat_rows = ""
     for cat_key, label in CATEGORY_LABELS.items():
         cat_data = by_cat.get(cat_key, {"total": 0, "passed": 0})
@@ -93,6 +99,29 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
           <td style="text-align:center">
             <span style="color:{color};font-weight:bold">{cat_rate:.0%}</span>
           </td>
+        </tr>"""
+
+    # A/B side-by-side category table
+    ab_cat_rows = ""
+    if ab_mode:
+        prev_by_cat = previous_run.get("by_category", {})
+        for cat_key, label in CATEGORY_LABELS.items():
+            base = prev_by_cat.get(cat_key, {"total": 0, "passed": 0})
+            chal = by_cat.get(cat_key, {"total": 0, "passed": 0})
+            if base["total"] == 0 and chal["total"] == 0:
+                continue
+            base_rate = base["passed"] / base["total"] if base["total"] else 0
+            chal_rate = chal["passed"] / chal["total"] if chal["total"] else 0
+            delta = chal_rate - base_rate
+            delta_str = f"+{delta:.0%}" if delta > 0 else f"{delta:.0%}"
+            delta_color = "#27ae60" if delta > 0 else ("#e74c3c" if delta < 0 else "#7f8c8d")
+            icon = CATEGORY_ICONS.get(cat_key, "")
+            ab_cat_rows += f"""
+        <tr>
+          <td>{icon} {label}</td>
+          <td style="text-align:center">{base['passed']}/{base['total']} ({base_rate:.0%})</td>
+          <td style="text-align:center">{chal['passed']}/{chal['total']} ({chal_rate:.0%})</td>
+          <td style="text-align:center;color:{delta_color};font-weight:bold">{delta_str}</td>
         </tr>"""
 
     # Failed scenarios detail
@@ -119,15 +148,30 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
             reasons = "; ".join(r["human_review"]["reasons"])
             queue_items += f"<li><code>{r['scenario_id']}</code> — {reasons}</li>"
 
-    # Regression section
-    regression_html = ""
+    # Comparison / regression section
+    comparison_html = ""
     if previous_run:
         prev_id = previous_run.get("run_id", "previous")
         prev_rate = previous_run.get("pass_rate", 0)
         delta = pass_rate - prev_rate
         delta_str = f"+{delta:.0%}" if delta >= 0 else f"{delta:.0%}"
         delta_color = "#27ae60" if delta >= 0 else "#e74c3c"
-        regression_html = f"""
+
+        if ab_mode:
+            comparison_html = f"""
+    <div class="section">
+      <h2>A/B Comparison: {prev_id} (baseline) vs {run_id} (challenger)</h2>
+      <p>Baseline: <strong>{prev_rate:.0%}</strong> &rarr; Challenger: <strong>{pass_rate:.0%}</strong>
+         (<span style="color:{delta_color};font-weight:bold">{delta_str}</span>)</p>
+      <table>
+        <tr><th>Category</th><th>Baseline</th><th>Challenger</th><th>Change</th></tr>
+        {ab_cat_rows}
+      </table>
+      {"<br><p>🟢 <strong>Improvements (challenger fixed):</strong> " + ", ".join(f"<code>{s}</code>" for s in improvements) + "</p>" if improvements else "<br><p>No scenarios improved.</p>"}
+      {"<p>🔴 <strong>Regressions (challenger broke):</strong> " + ", ".join(f"<code>{s}</code>" for s in regressions) + "</p>" if regressions else "<p>✅ No regressions introduced.</p>"}
+    </div>"""
+        else:
+            comparison_html = f"""
     <div class="section">
       <h2>Regression vs Previous Run ({prev_id})</h2>
       <p>Previous pass rate: <strong>{prev_rate:.0%}</strong> → Current: <strong>{pass_rate:.0%}</strong>
@@ -136,11 +180,23 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
       {"<p>🟢 <strong>Improvements:</strong> " + ", ".join(f"<code>{s}</code>" for s in improvements) + "</p>" if improvements else ""}
     </div>"""
 
+    report_title = "A/B Comparison Report" if ab_mode else "Agent Readiness Report"
+    report_icon = "⚖️" if ab_mode else "🤖"
+    fourth_stat_html = (
+        f'<div class="stat-box">'
+        f'<div class="stat-num" style="color:{"#27ae60" if improvements else "#7f8c8d"}">{len(improvements)}</div>'
+        f'<div class="stat-label">Improvements</div></div>'
+    ) if ab_mode else (
+        f'<div class="stat-box">'
+        f'<div class="stat-num" style="color:{"#e74c3c" if regressions else "#27ae60"}">{len(regressions)}</div>'
+        f'<div class="stat-label">Regressions</div></div>'
+    )
+
     html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Agent Readiness Report — {run_id}</title>
+  <title>{report_title} — {run_id}</title>
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
            max-width: 900px; margin: 40px auto; padding: 0 20px; color: #2c3e50; }}
@@ -164,7 +220,7 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
   </style>
 </head>
 <body>
-  <h1>🤖 Agent Readiness Report</h1>
+  <h1>{report_icon} {report_title}</h1>
   <div class="meta">Run ID: <code>{run_id}</code> &nbsp;|&nbsp; {timestamp}</div>
 
   <div class="gate" style="background:{verdict_color}">
@@ -186,10 +242,7 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
       <div class="stat-num" style="color:{'#e74c3c' if len(human_queue) > 0 else '#27ae60'}">{len(human_queue)}</div>
       <div class="stat-label">Needs Human Review</div>
     </div>
-    <div class="stat-box">
-      <div class="stat-num" style="color:{'#e74c3c' if regressions else '#27ae60'}">{len(regressions)}</div>
-      <div class="stat-label">Regressions</div>
-    </div>
+    {fourth_stat_html}
   </div>
 
   <div class="section">
@@ -200,7 +253,7 @@ def generate_report(run_data: dict, previous_run: dict | None = None, output_pat
     </table>
   </div>
 
-  {regression_html}
+  {comparison_html}
 
   <div class="section">
     <h2>Failed Scenarios</h2>

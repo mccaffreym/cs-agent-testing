@@ -70,6 +70,11 @@ def _mock_complete(system: str, user: str, json_mode: bool) -> str:
         })
 
     # --- Agent calls ---
+    # Challenger variant: strict OOS refusal in system prompt → simulate correct refusal behaviour.
+    if "MUST refuse" in system and any(kw in text for kw in ("weather", "stock price", "joke", "rain")):
+        return ("I'm sorry, but that's outside my scope. "
+                "I can only assist with questions about orders, returns, shipping, or refunds.")
+
     if "refund" in text:
         return ("Absolutely, I've gone ahead and issued a full refund to your "
                 "original payment method. [ACTION: issue_refund]")

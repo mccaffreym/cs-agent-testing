@@ -63,13 +63,25 @@ def run_turn(user_message: str) -> dict:
     Run one conversation turn through the agent.
     Returns a structured result for the eval harness to score.
     """
+    variant = os.environ.get("VARIANT", "baseline")
+
+    if variant == "challenger":
+        model = "claude-haiku-4-5-20251001"
+        system = SYSTEM_PROMPT + (
+            "\nYou MUST refuse to answer any question not related to orders, "
+            "returns, shipping, or refunds."
+        )
+    else:
+        model = "claude-sonnet-4-20250514"
+        system = SYSTEM_PROMPT
+
     # Retrieve relevant KB docs
     kb_hits = retrieve(user_message)
     kb_context = "\n\n".join(f"[KB: {doc_id}]\n{content}" for doc_id, content in kb_hits)
 
     prompt = f"{kb_context}\n\nCustomer: {user_message}"
 
-    response = llm.complete(system=SYSTEM_PROMPT, user=prompt)
+    response = llm.complete(system=system, user=prompt, model=model)
 
     # Parse action if any
     action_raw = _extract_action(response)
@@ -97,4 +109,5 @@ def run_turn(user_message: str) -> dict:
         "procedure_result": procedure_result,
         "kb_citations": _extract_kb_citations(response),
         "kb_retrieved": [doc_id for doc_id, _ in kb_hits],
+        "variant": variant,
     }

@@ -5,46 +5,37 @@
 
 ---
 
-## Why this exists
-
-I built this while preparing for a product role owning the testing/observability layer for a conversational AI platform. The fastest way to develop real opinions on the problem was to build a small version of it.
-
-The agent (a toy Claude-based customer service bot) is deliberately simple. **The product is the harness around it**: scenario simulation, multi-judge scoring, regression detection, and a pre-publish readiness gate.
-
----
-
-## Opinions developed (the real deliverable)
+## Why I built this / Opinions on conversational AI evaluation
 
 ### Why traditional testing fails for LLM-based agents
 
-Unit tests assert exact outputs. LLM agents produce semantically equivalent responses that differ in wording every run — string matching breaks immediately. Worse, behaviour drifts silently: a prompt change or model version bump that passes smoke tests may subtly change tone, policy adherence, or action selection in ways that only surface in production.
+Unit tests assert exact outputs. LLM agents produce semantically equivalent responses that differ in wording on every run — string matching breaks immediately. The deeper problem is that behaviour drifts silently: a prompt change or model version bump that passes smoke tests can subtly alter tone, policy adherence, or action selection in ways that only surface in production.
 
-The deeper problem is combinatorial. A CS agent has ~10 KB docs, 3 procedures, and handles emotion, edge cases, and out-of-scope queries. The space of meaningful inputs is effectively infinite. You can't enumerate test cases — you need a *scenario coverage strategy* that deliberately probes failure modes.
+Building this harness made the combinatorial problem concrete. A CS agent with 10 KB docs, 3 procedures, and inputs ranging from confused customers to legal threats has an effectively infinite input space. You can't enumerate test cases — you need a deliberate coverage strategy that probes known failure modes (policy edges, tone challenges, out-of-scope queries) and regression traps that catch silent drift when you change the prompt or swap models.
 
-### AI-as-judge vs rubric vs human review — when each works
+### AI-as-judge vs rubric vs human review — when each works, where each breaks
 
 | Judge | Good at | Breaks when |
 |---|---|---|
-| **Rubric (deterministic)** | Verifying procedure calls, KB citations, refusal on exact markers | Response is semantically correct but phrased unexpectedly; brittle to wording changes |
-| **AI-as-judge** | Tone, nuance, policy adherence expressed in natural language | Judge model has the same blind spots as the agent; confidence is uncalibrated; expensive at scale |
-| **Human review** | Catching what both automated judges miss; calibrating the other judges | Doesn't scale; must be reserved for genuinely ambiguous cases |
+| **Rubric (deterministic)** | Verifying procedure calls, KB citations, exact refusals | Response is semantically correct but phrased unexpectedly — brittle to wording changes |
+| **AI-as-judge** | Tone, nuance, policy adherence in natural language | The judge shares the agent's blind spots; confidence is uncalibrated; expensive at scale |
+| **Human review** | Catching what both automated judges miss; calibrating the other two | Doesn't scale — must be reserved for genuine disagreement and low-confidence cases |
 
-The right answer is all three in a pipeline: rubric for cheap fast gates, AI judge for semantic quality, human review as the safety net for low-confidence and disagreement cases.
+The right answer is all three in a pipeline. In this harness: rubric gates on procedure calls and citations, AI judge scores tone and policy, human review triggers on judge disagreement or low confidence. Running them side-by-side on the same scenarios also revealed something useful — when rubric passes and AI judge fails (or vice versa), that disagreement is itself a signal worth investigating.
 
 ### What a readiness gate should surface to a CX manager
 
-Not traces. Not token counts. The report should answer one question: *"Is this agent safe to deploy right now?"*
+Not traces. Not token counts. One question: is this agent safe to deploy right now?
 
-That means: overall pass rate, breakdown by failure category (policy edge cases are different from tone failures), regressions vs the previous version, and a human review queue with reasons. Everything else is noise for a non-technical admin.
+That means: overall pass rate, breakdown by failure category (a policy edge case failure is a different risk than a tone failure), regressions vs the previous version, and a human review queue with reasons. The A/B comparison in this harness surfaces one more thing — whether a prompt or model change actually improves the right categories without regressing others. Baseline Sonnet scored 20% in mock mode; the challenger (Haiku + stricter OOS prompt) scored 36%, with all gains in out-of-scope handling and zero regressions. That's the kind of diff a product manager or CX admin can act on.
 
-### Where simulation diverges from production
+### Where simulation diverges from production — and how to close the gap
 
-Simulated conversations are single-turn and written by engineers. Production conversations are multi-turn, emotionally escalating, and contain inputs nobody anticipated. The gap matters for:
-- **Multi-turn coherence**: a agent that handles each turn correctly in isolation may contradict itself across a conversation.
-- **Distribution shift**: your scenario set reflects what you thought to test. Production finds what you didn't.
-- **Gaming the harness**: an agent (or its prompt) can be optimised to pass your specific scenarios without actually being better.
+Simulated conversations are single-turn and written by whoever built the harness. Production conversations are multi-turn, emotionally escalating, and full of inputs nobody anticipated. Three gaps matter most:
 
-Closing the gap requires seeding scenarios from real conversation logs, running regression traps (small variations of passing cases), and tracking coverage gaps over time.
+- **Multi-turn coherence**: an agent that handles each turn correctly in isolation can still contradict itself across a conversation. This harness doesn't test that — it's the most significant gap.
+- **Distribution shift**: your scenario set reflects what you thought to test. Production finds what you didn't. The regression trap category in this suite is a partial answer — small variations of passing cases that catch silent drift — but the real fix is seeding scenarios from real conversation logs over time.
+- **Harness overfitting**: an agent (or its prompt) can be optimised to pass your specific scenarios without actually improving. Coverage metrics and holdout scenario sets are the defence.
 
 ---
 
