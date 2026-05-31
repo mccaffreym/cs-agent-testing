@@ -58,6 +58,8 @@ cs-agent-testing/
 └── run_eval.py            # entry point
 ```
 
+Agent calls, judge calls, and the runner are all instrumented with [`@weave.op`](https://weave-docs.wandb.ai) (W&B Weave). Weave is an optional dependency — the harness runs fine without it, but with a W&B API key every scenario execution is traced end-to-end: inputs, outputs, latency, and token counts visible in the Weave UI.
+
 **Intentionally out of scope:** UI, voice/email channels, production infra, fine-tuning, real customer data. This is a notebook-scale project. Scope discipline is itself a signal — production eval platforms are complex enough without adding accidental complexity.
 
 ---
@@ -78,6 +80,12 @@ python run_eval.py
 cp .env.example .env
 # edit .env: ANTHROPIC_API_KEY=sk-...
 pip install anthropic
+python run_eval.py
+
+# 4. (Optional) Enable W&B Weave tracing
+pip install weave
+# edit .env: WANDB_API_KEY=...
+# Every run will be traced in the Weave UI — inputs, outputs, latency, token counts
 python run_eval.py
 ```
 
