@@ -106,4 +106,4 @@ python run_eval.py --run-id haiku_challenger
 
 ---
 
-*Built by Mark McCaffrey, 2026. Part of prep for a Senior PM, AI Agents Testing role.*
+*Built by Mark McCaffrey, 2026, to form first-hand opinions on conversational AI evaluation.*
