@@ -1,11 +1,11 @@
 # CS Agent Testing & Observability Harness
 
 > A miniature version of the testing/observability layer that production conversational AI platforms need.
-> Built to form first-hand opinions on how to evaluate LLM-based agents — not just describe evaluation theory.
+> A working harness for evaluating LLM-based agents end to end — not just describing evaluation theory.
 
 ---
 
-## Why I built this / Opinions on conversational AI evaluation
+## Opinions on conversational AI evaluation
 
 ### Why traditional testing fails for LLM-based agents
 
@@ -114,4 +114,4 @@ python run_eval.py --run-id haiku_challenger
 
 ---
 
-*Built by Mark McCaffrey, 2026, to form first-hand opinions on conversational AI evaluation.*
+*Built by Mark McCaffrey, 2026.*
